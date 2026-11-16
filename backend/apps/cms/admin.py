@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import CompanyConfig, TeamMember, HeroBanner, Testimonial, ToolLogo, Popup
+from .models import CompanyConfig, TeamMember, HeroBanner, Testimonial, ToolLogo, Popup, Video
 
 @admin.register(CompanyConfig)
 class CompanyConfigAdmin(admin.ModelAdmin):
@@ -125,3 +125,23 @@ class PopupAdmin(admin.ModelAdmin):
             'classes': ('collapse',),
         }),
     )
+
+
+@admin.register(Video)
+class VideoAdmin(admin.ModelAdmin):
+    list_display  = ('__str__', 'brand', 'is_hero', 'is_published', 'order', 'created_at')
+    list_editable = ('is_hero', 'is_published', 'order')
+    list_filter   = ('brand', 'is_hero', 'is_published')
+    search_fields = ('title', 'program__title', 'video_url')
+    autocomplete_fields = ['program']
+
+    fieldsets = (
+        ('🎬 Konten Video', {
+            'description': 'Isi URL video dan judul. Judul bisa dikosongkan jika sudah memilih program.',
+            'fields': ('video_url', 'title', 'program', 'brand', 'description'),
+        }),
+        ('⚙️ Pengaturan Tampilan', {
+            'fields': ('is_hero', 'is_published', 'order'),
+        }),
+    )
+

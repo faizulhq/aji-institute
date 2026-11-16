@@ -102,6 +102,7 @@ export const cmsApi = {
   banners: () => api.get('/cms/banners/'),
   testimonials: () => api.get('/cms/testimonials/'),
   tools: () => api.get('/cms/tools/'),
+  videos: () => api.get('/cms/videos/'),
 };
 
 // ─── Cart ─────────────────────────────────────────────────────

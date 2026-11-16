@@ -122,3 +122,17 @@ export interface RisetProjectsResponse {
   total: number;
   data: RisetProject[];
 }
+
+// ─── Video (CMS) ──────────────────────────────────────────────
+export interface VideoItem {
+  id: number;
+  display_title: string;   // judul final: custom title atau judul program
+  custom_title: string;    // judul custom (bisa kosong)
+  video_url: string;       // path lokal atau YouTube URL
+  brand: string;
+  description: string;
+  is_hero: boolean;
+  order: number;
+  program_slug: string | null;
+  program_title: string | null;
+}

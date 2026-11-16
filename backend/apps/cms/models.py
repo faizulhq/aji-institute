@@ -202,3 +202,81 @@ class Popup(models.Model):
 
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)
+
+
+class Video(models.Model):
+    """Video mandiri untuk halaman /video. Bisa terhubung ke Program atau berdiri sendiri."""
+
+    BRAND_CHOICES = [
+        ('aji-institute', 'Aji Institute'),
+        ('ajistat',       'AjiStat — Statistika & Riset'),
+        ('ajibiz',        'AjiBiz — Bisnis & Kewirausahaan'),
+        ('ajicomm',       'AjiComm — Public Relations & Komunikasi'),
+        ('ajiai',         'AjiAI — Digital Marketing & AI'),
+        ('ajilingua',     'AjiLingua — Bahasa & Komunikasi'),
+    ]
+
+    title = models.CharField(
+        max_length=255,
+        blank=True,
+        verbose_name='Judul Video (Opsional)',
+        help_text='Kosongkan untuk otomatis menggunakan judul program. Isi untuk mengganti judul khusus di halaman Video.'
+    )
+    program = models.ForeignKey(
+        'programs.Program',
+        null=True, blank=True,
+        on_delete=models.SET_NULL,
+        related_name='video_entries',
+        verbose_name='Program Terkait (Opsional)',
+        help_text='Pilih program jika video ini merupakan rekaman/preview suatu program. Kosongkan untuk video mandiri.'
+    )
+    video_url = models.CharField(
+        max_length=500,
+        verbose_name='URL / Path Video',
+        help_text='Link YouTube (https://youtu.be/...) atau path file lokal (/videos/nama-file.mp4)'
+    )
+    brand = models.CharField(
+        max_length=20,
+        choices=BRAND_CHOICES,
+        default='aji-institute',
+        verbose_name='Brand'
+    )
+    description = models.TextField(
+        blank=True,
+        verbose_name='Deskripsi (Opsional)',
+        help_text='Keterangan singkat tentang isi video (tidak wajib).'
+    )
+    is_hero = models.BooleanField(
+        default=False,
+        verbose_name='⭐ Jadikan Video Hero (Autoplay)?',
+        help_text='Centang untuk menampilkan video ini sebagai video utama yang autoplay di halaman Video. Pastikan hanya 1 yang dicentang.'
+    )
+    is_published = models.BooleanField(
+        default=True,
+        verbose_name='Tampilkan di Halaman Video?'
+    )
+    order = models.IntegerField(
+        default=0,
+        verbose_name='Urutan Tampil',
+        help_text='Makin kecil angkanya, makin awal tampil. Hero selalu paling atas.'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['order', '-created_at']
+        verbose_name = 'Video'
+        verbose_name_plural = 'Video'
+
+    def get_display_title(self):
+        """Judul yang ditampilkan: custom title atau judul program."""
+        if self.title:
+            return self.title
+        if self.program:
+            return self.program.title
+        return 'Video Tanpa Judul'
+
+    def __str__(self):
+        hero = '⭐ ' if self.is_hero else ''
+        status = '✅' if self.is_published else '⏸'
+        return f'{status} {hero}{self.get_display_title()}'
+

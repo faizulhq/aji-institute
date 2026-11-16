@@ -79,3 +79,25 @@ class CMSViewSet(viewsets.ViewSet):
                 'slide_duration': popup.slide_duration,
             })
         return Response(data)
+
+    @action(detail=False, methods=['get'])
+    def videos(self, request):
+        """Mengembalikan list video aktif untuk halaman /video."""
+        from .models import Video
+        videos = Video.objects.filter(is_published=True)
+        data = []
+        for v in videos:
+            data.append({
+                'id': v.pk,
+                'display_title': v.get_display_title(),
+                'custom_title': v.title,
+                'video_url': v.video_url,
+                'brand': v.brand,
+                'description': v.description,
+                'is_hero': v.is_hero,
+                'order': v.order,
+                'program_slug': v.program.slug if v.program else None,
+                'program_title': v.program.title if v.program else None,
+            })
+        return Response(data)
+
