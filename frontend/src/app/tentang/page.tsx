@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { CheckCircle, Target, Eye, MessageCircle } from 'lucide-react';
+import { CheckCircle, Target, Eye, MessageCircle, FileText, Download, Sparkles } from 'lucide-react';
 import { WA_LINK } from '@/lib/config';
 import { CompanyStats } from './CompanyStats';
 import { CEOProfile } from './CEOProfile';
@@ -90,6 +90,67 @@ export default function TentangPage() {
             </div>
           </div>
           <CompanyStats />
+        </div>
+      </section>
+
+      {/* ── Section Company Profile PDF ── */}
+      <section className="py-12 bg-gray-50 border-y border-gray-100">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="relative rounded-3xl bg-gradient-to-br from-[#162058] via-[#1B3A8C] to-[#121B4A] p-8 sm:p-12 text-white shadow-2xl overflow-hidden">
+            {/* Dekorasi Latar */}
+            <div className="absolute top-0 right-0 w-80 h-80 bg-[#F0A500]/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/3 pointer-events-none" />
+            <div className="absolute bottom-0 left-0 w-64 h-64 bg-[#4A72D4]/20 rounded-full blur-2xl translate-y-1/3 -translate-x-1/4 pointer-events-none" />
+
+            <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
+              {/* Info Kiri */}
+              <div className="max-w-2xl">
+                <div className="inline-flex items-center gap-2 bg-[#F0A500]/20 border border-[#F0A500]/30 text-[#F0A500] text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider mb-4">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Dokumen Resmi Perusahaan
+                </div>
+                <h3 className="text-2xl sm:text-3xl font-black text-white tracking-tight mb-3">
+                  Company Profile Aji Institute
+                </h3>
+                <p className="text-white/80 text-sm sm:text-base leading-relaxed mb-6">
+                  Pelajari selengkapnya mengenai visi, ekosistem 4 pilar layanan, rekam jejak 24+ tahun, mitra 50+ institusi &amp; universitas terkemuka, hingga legalitas resmi <strong>PT. Amanah Jñāna Insani</strong> dalam satu dokumen komprehensif.
+                </p>
+
+                {/* Badge Fitur Dokumen */}
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <span className="bg-white/10 backdrop-blur-sm border border-white/10 px-3 py-1.5 rounded-lg text-white/90 font-medium">
+                    📄 12 Halaman Lengkap
+                  </span>
+                  <span className="bg-white/10 backdrop-blur-sm border border-white/10 px-3 py-1.5 rounded-lg text-white/90 font-medium">
+                    🏛️ Legalitas NIB &amp; SK Kemenkumham
+                  </span>
+                  <span className="bg-white/10 backdrop-blur-sm border border-white/10 px-3 py-1.5 rounded-lg text-white/90 font-medium">
+                    🌐 Edisi Terkini 2026
+                  </span>
+                </div>
+              </div>
+
+              {/* Tombol Aksi Kanan */}
+              <div className="flex flex-col sm:flex-row lg:flex-col gap-3 shrink-0 lg:w-56">
+                <a
+                  href="/documents/Company_Profile_Aji_Institute.pdf"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2.5 bg-white/10 hover:bg-white/20 text-white font-bold px-5 py-3.5 rounded-xl border border-white/20 backdrop-blur-sm transition-all duration-200 text-sm shadow-sm hover:scale-[1.02]"
+                >
+                  <Eye className="w-4 h-4 text-[#F0A500]" />
+                  <span>Lihat / Baca PDF</span>
+                </a>
+                <a
+                  href="/documents/Company_Profile_Aji_Institute.pdf"
+                  download="Company_Profile_Aji_Institute.pdf"
+                  className="inline-flex items-center justify-center gap-2.5 bg-[#F0A500] hover:bg-[#C8870A] text-[#162058] font-black px-5 py-3.5 rounded-xl shadow-lg hover:shadow-xl transition-all duration-200 text-sm hover:scale-[1.02]"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Unduh Dokumen</span>
+                </a>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 

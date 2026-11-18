@@ -15,6 +15,7 @@ const LAYANAN_LINKS = [
 
 const COMPANY_LINKS = [
   { label: 'Tentang Kami',   href: '/tentang' },
+  { label: 'Company Profile (PDF) ↗', href: '/documents/Company_Profile_Aji_Institute.pdf' },
   { label: 'Blog & Artikel', href: '/blog' },
   { label: 'Workshop',       href: '/workshop' },
 ];
@@ -73,10 +74,21 @@ export function Footer() {
             <ul className="space-y-2.5">
               {COMPANY_LINKS.map((item) => (
                 <li key={item.href}>
-                  <Link href={item.href}
-                    className="text-white/50 hover:text-white text-sm transition-colors">
-                    {item.label}
-                  </Link>
+                  {item.href.endsWith('.pdf') ? (
+                    <a
+                      href={item.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-white/50 hover:text-[#F0A500] text-sm transition-colors inline-flex items-center gap-1"
+                    >
+                      {item.label}
+                    </a>
+                  ) : (
+                    <Link href={item.href}
+                      className="text-white/50 hover:text-white text-sm transition-colors">
+                      {item.label}
+                    </Link>
+                  )}
                 </li>
               ))}
             </ul>

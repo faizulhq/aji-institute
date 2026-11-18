@@ -338,4 +338,31 @@ Promosi layanan jasa dilakukan via **WelcomePopup** saja.
 
 ---
 
-*Terakhir diperbarui: 2026-07-10*
+## 11. Progress Terkini & Status Task (16 November 2026)
+
+### ✅ Yang Telah Selesai:
+1. **Model Video CMS (Standalone & Terhubung Program)**:
+   - Model `Video` di `backend/apps/cms/models.py`.
+   - Admin `VideoAdmin` di `backend/apps/cms/admin.py`.
+   - Endpoint `/api/cms/videos/` di `backend/apps/cms/views.py`.
+   - Migrasi database `cms.0010_video` berhasil di-apply.
+   - Frontend `types.ts`, `api.ts`, dan `/video/page.tsx` sudah menggunakan model Video baru.
+   - Build frontend versi 21 sukses: `frontend/deploy_aji_FE_v21.zip` siap deploy ke cPanel.
+2. **Data Welcome Popup**:
+   - Teks & parameter flyer "Pengolahan & Analisa Data Statistik" sudah disiapkan dan diinput.
+3. **Analisis Company Profile PDF**:
+   - File Company Profile PDF 12 halaman PT. Amanah Jñāna Insani sudah dibaca dan dipelajari secara lengkap.
+
+### ⏳ Task Berikutnya (Saat Kembali):
+1. **Pemasangan Company Profile PDF ke Web** (sesuai arahan bos: *"Ya pdf ini masukan ke web aja. Sementara itu aja dulu"*):
+   - Simpan file PDF di: `frontend/public/documents/Company_Profile_Aji_Institute.pdf`.
+   - Buat card/section "Company Profile Aji Institute" di halaman `/tentang` dengan tombol "Lihat PDF" dan "Unduh PDF".
+   - Tambahkan link akses cepat ke PDF di Footer website.
+2. **Deploy Update ke cPanel**:
+   - Mas Faiz `git commit` dan `git push` perubahan.
+   - Di cPanel: `git pull` & `python manage.py migrate`.
+   - Ekstrak build zip terbaru ke `public_html`.
+
+---
+
+*Terakhir diperbarui: 2026-11-16*
