@@ -61,6 +61,23 @@ export interface User {
   phone: string;
   role: 'student' | 'admin';
   avatar: string;
+  email_verified: boolean;
+  /** false untuk akun yang hanya login via Google */
+  has_password: boolean;
+}
+
+export interface AuthResponse {
+  user: User;
+  access: string;
+  refresh: string;
+  /** hanya di /auth/google/ — true jika akun baru dibuat */
+  created?: boolean;
+}
+
+export interface RegisterResponse {
+  detail: string;
+  email: string;
+  email_sent: boolean;
 }
 
 // ─── Cart ─────────────────────────────────────────────────────

@@ -4,6 +4,14 @@ from datetime import timedelta
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Muat backend/.env jika ada (development). Tidak menimpa env var yang sudah
+# di-set (mis. dari cPanel "Environment Variables").
+try:
+    from dotenv import load_dotenv
+    load_dotenv(BASE_DIR / '.env', override=False)
+except ImportError:
+    pass
+
 import warnings
 _secret = os.environ.get('SECRET_KEY', '')
 if not _secret:
@@ -83,7 +91,12 @@ DATABASES = {
 AUTH_USER_MODEL = 'users.CustomUser'
 
 AUTH_PASSWORD_VALIDATORS = [
-    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
+     'OPTIONS': {'user_attributes': ('email', 'name')}},
+    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+     'OPTIONS': {'min_length': 8}},
+    {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
 
 LANGUAGE_CODE = 'id'
@@ -118,7 +131,50 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'anon': '100/hour',   # maks 100 req/jam per IP (pengunjung biasa)
         'user': '1000/hour',  # maks 1000 req/jam untuk user yang login
+        # Endpoint auth (ScopedRateThrottle, per IP / per user)
+        'auth': '30/hour',        # login, register, verify, google
+        'auth_email': '5/hour',   # kirim ulang email verifikasi
     },
+}
+
+# ─── Frontend & Auth tambahan ─────────────────────────────────
+# URL frontend untuk link di email (verifikasi, dll). Tanpa trailing slash.
+FRONTEND_URL = os.environ.get(
+    'FRONTEND_URL',
+    'http://localhost:3003' if DEBUG else 'https://aji-institute.com',
+).rstrip('/')
+
+# Masa berlaku link verifikasi email (detik)
+EMAIL_VERIFICATION_MAX_AGE = int(os.environ.get('EMAIL_VERIFICATION_MAX_AGE', 60 * 60 * 24))
+
+# Google Sign-In (Google Identity Services). Client ID tipe "Web application".
+# Tidak butuh client secret — backend hanya memverifikasi ID token.
+GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '')
+
+# ─── Email ────────────────────────────────────────────────────
+# Jika EMAIL_HOST tidak di-set, email dicetak ke console (development).
+EMAIL_HOST = os.environ.get('EMAIL_HOST', '')
+if EMAIL_HOST:
+    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+    EMAIL_PORT = int(os.environ.get('EMAIL_PORT', 465))
+    EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
+    EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+    EMAIL_USE_SSL = os.environ.get('EMAIL_USE_SSL', 'True' if EMAIL_PORT == 465 else 'False') == 'True'
+    EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True' if EMAIL_PORT == 587 else 'False') == 'True'
+    EMAIL_TIMEOUT = 15
+else:
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'Aji Institute <noreply@aji-institute.com>')
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
+# Balasan ke email noreply diarahkan ke alamat ini (kosong = tanpa Reply-To)
+EMAIL_REPLY_TO = os.environ.get('EMAIL_REPLY_TO', '')
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {'console': {'class': 'logging.StreamHandler'}},
+    'loggers': {'apps.users': {'handlers': ['console'], 'level': 'INFO'}},
 }
 
 # ─── JWT ──────────────────────────────────────────────────────
@@ -136,7 +192,8 @@ CORS_ALLOWED_ORIGINS = [
     'https://ajistat.aji-institute.com',
     'http://aji-institute.com',       # HTTP fallback (redirect belum aktif)
     'http://www.aji-institute.com',   # HTTP fallback (redirect belum aktif)
-    'http://localhost:3000',   # development
+    'http://localhost:3003',   # development (frontend utama: npm run dev)
+    'http://localhost:3000',   # development (port default Next.js)
     'http://localhost:3001',   # development alt
 ]
 CORS_ALLOW_CREDENTIALS = True
