@@ -80,6 +80,9 @@
   RewriteEngine On
   RewriteBase /
 
+  # File state deploy FTP (GitHub Actions) berisi daftar semua file — jangan bisa diakses publik
+  RewriteRule ^\.ftp-deploy-sync-state\.json$ - [F,L]
+
   # Jika file/folder ada, serve langsung
   RewriteCond %{REQUEST_FILENAME} -f [OR]
   RewriteCond %{REQUEST_FILENAME} -d
