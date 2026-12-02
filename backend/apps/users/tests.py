@@ -390,6 +390,17 @@ class AdminUserFormTests(TestCase):
         self.assertTrue(CustomUser.objects.get(email='baru@example.com').check_password(PASSWORD))
 
 
+class CopySqliteToMysqlCommandTests(TestCase):
+    def test_refuses_when_default_db_is_not_mysql(self):
+        from django.db import connection
+        if connection.vendor == 'mysql':
+            self.skipTest('hanya relevan saat default DB bukan MySQL')
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        with self.assertRaisesMessage(CommandError, 'bukan MySQL'):
+            call_command('copy_sqlite_to_mysql', '--dry-run')
+
+
 class DataMigrationTests(TestCase):
     def test_superuser_created_verified(self):
         u = CustomUser.objects.create_superuser(email='a@example.com', name='A', password=PASSWORD)
