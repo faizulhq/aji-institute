@@ -1,18 +1,31 @@
-# Build frontend utama (aji-institute.com) sebagai static export di Linux.
+# Build + deploy frontend utama (aji-institute.com) — Next.js static export.
 #
-# Hasil: artifact "aji-frontend-<sha>" berisi ISI folder out/ (termasuk .htaccess),
-# siap di-extract ke public_html/ di cPanel.
+# build  : setiap push ke main, PR yang menyentuh frontend/, atau manual.
+#          Hasil out/ di-upload sebagai artifact "aji-frontend-<sha>".
+# deploy : hanya untuk main (push / manual). Sinkron out/ → public_html via FTPS.
+#          Berjalan di GitHub Environment "production" — aktifkan "Required reviewers"
+#          di Settings → Environments → production agar setiap deploy menunggu
+#          persetujuan (pastikan backend versi yang sama sudah live dulu).
 #
-# Deploy manual (sementara):
-#   1. Actions → run terbaru → Artifacts → download aji-frontend-<sha>.zip
-#   2. cPanel File Manager → public_html → Upload zip → Extract (timpa file lama)
-#   3. JANGAN hapus public_html/ajistat/ (frontend AjiStat ada di sana)
-#   4. Pastikan backend versi yang sama SUDAH live sebelum upload frontend.
+# Konfigurasi repo (Settings → Secrets and variables → Actions):
+#   Variables : NEXT_PUBLIC_GOOGLE_CLIENT_ID   OAuth Client ID (bukan rahasia)
+#               FTP_SERVER_DIR (opsional)      folder tujuan relatif ke root akun FTP,
+#                                              harus diakhiri "/". Default "./"
+#                                              (akun FTP yang root-nya = public_html)
+#   Secrets   : FTP_SERVER     lato.dnsbit.net (cocok dengan sertifikat TLS server)
+#               FTP_USERNAME   akun FTP khusus, mis. deploy@aji-institute.com
+#               FTP_PASSWORD
 #
-# Konfigurasi (Settings → Secrets and variables → Actions → Variables):
-#   NEXT_PUBLIC_GOOGLE_CLIENT_ID   OAuth Client ID (bukan rahasia; di-bake ke bundle)
+# Keamanan sinkronisasi:
+#   - Action hanya menghapus file yang DULU ia upload sendiri (dicatat di
+#     .ftp-deploy-sync-state.json di server). File lain — termasuk ajistat/ —
+#     tidak disentuh. dangerous-clean-slate TIDAK dipakai.
+#   - Deploy pertama mengunggah semua file (~90 MB) dan tidak menghapus apa pun.
+#
+# Deploy manual (fallback): download artifact → extract ke public_html/ di File
+# Manager. JANGAN hapus public_html/ajistat/.
 
-name: Frontend build
+name: Frontend build & deploy
 
 on:
   push:
@@ -25,10 +38,15 @@ on:
       - 'frontend/**'
       - '.github/workflows/frontend-build.yml'
   workflow_dispatch:
-
-concurrency:
-  group: frontend-build-${{ github.ref }}
-  cancel-in-progress: true
+    inputs:
+      deploy:
+        description: 'Deploy ke public_html setelah build (hanya dari main)'
+        type: boolean
+        default: false
+      dry_run:
+        description: 'Dry run — tampilkan file yang akan diunggah/dihapus tanpa mengubah server'
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -37,6 +55,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Build lama untuk ref yang sama boleh dibatalkan (deploy TIDAK — lihat job deploy)
+    concurrency:
+      group: frontend-build-${{ github.ref }}
+      cancel-in-progress: true
     defaults:
       run:
         working-directory: frontend
@@ -106,3 +128,87 @@ jobs:
           include-hidden-files: true   # .htaccess (SPA fallback + cache header)
           if-no-files-found: error
           retention-days: 14
+
+  deploy:
+    needs: build
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.deploy))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+      url: https://aji-institute.com
+    # Satu deploy pada satu waktu, dan JANGAN pernah dibatalkan di tengah upload
+    concurrency:
+      group: frontend-deploy-production
+      cancel-in-progress: false
+    env:
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+
+    steps:
+      - name: Check secrets
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          missing=""
+          [ -n "$FTP_SERVER" ]   || missing="$missing FTP_SERVER"
+          [ -n "$FTP_USERNAME" ] || missing="$missing FTP_USERNAME"
+          [ -n "$FTP_PASSWORD" ] || missing="$missing FTP_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Secret belum di-set:$missing"
+            exit 1
+          fi
+          echo "Dry run: $DRY_RUN"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: aji-frontend-${{ github.sha }}
+          path: out
+
+      - name: Verify artifact
+        run: |
+          test -f out/index.html
+          test -f out/.htaccess || { echo "::error::.htaccess hilang dari artifact"; exit 1; }
+
+      - name: Sync to public_html (FTPS)
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          port: 21
+          security: strict
+          local-dir: ./out/
+          server-dir: ${{ vars.FTP_SERVER_DIR || './' }}
+          dry-run: ${{ env.DRY_RUN }}
+          log-level: standard
+          timeout: 120000
+          exclude: |
+            ajistat/**
+            **/.git*
+            **/.git*/**
+
+      - name: Smoke test
+        if: env.DRY_RUN != 'true'
+        run: |
+          set -e
+          check() {
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$1")
+            echo "$1 -> $code (expected $2)"
+            [ "$code" = "$2" ]
+          }
+          # Path tak dikenal juga balas 200 (SPA fallback) → cek isi <title>, bukan hanya status
+          title() {
+            t=$(curl -s "$1" | grep -o '<title>[^<]*</title>' | head -1)
+            echo "$1 -> $t"
+            echo "$t" | grep -q "$2"
+          }
+          check https://aji-institute.com/ 200
+          title https://aji-institute.com/masuk/ 'Masuk | Aji Institute'
+          title https://aji-institute.com/reset-password/ 'Buat Password Baru'
+          check https://aji-institute.com/.ftp-deploy-sync-state.json 403
+          check https://ajistat.aji-institute.com/ 200
