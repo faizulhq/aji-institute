@@ -278,6 +278,104 @@ class GoogleVerifierTests(TestCase):
         self.assertEqual(m.call_args.args[2], 'test-client-id')
 
 
+def reset_params_from_mail(message) -> dict:
+    url = re.search(r'https?://\S+/reset-password/\?\S+', message.body).group(0)
+    q = parse_qs(urlparse(url).query)
+    return {'uid': q['uid'][0], 'token': q['token'][0]}
+
+
+class PasswordResetTests(AuthTestBase):
+    NEW_PASSWORD = 'Regresi#Linear2027'
+
+    def request_reset(self, email='budi@example.com'):
+        return self.client.post('/api/auth/password/reset/', {'email': email}, format='json')
+
+    def confirm(self, params, password=None):
+        return self.client.post('/api/auth/password/reset/confirm/',
+                                {**params, 'new_password': password or self.NEW_PASSWORD}, format='json')
+
+    def make_user(self, **kw):
+        defaults = dict(email='budi@example.com', name='Budi', password=PASSWORD, email_verified=True)
+        defaults.update(kw)
+        return CustomUser.objects.create_user(**defaults)
+
+    def test_full_reset_flow(self):
+        self.make_user()
+        res = self.request_reset(email='BUDI@example.com')
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('https://aji-institute.com/reset-password/?uid=', mail.outbox[0].body)
+
+        res = self.confirm(reset_params_from_mail(mail.outbox[0]))
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertIn('access', res.data)
+
+        self.assertEqual(self.login(password=PASSWORD).status_code, 400)
+        self.assertEqual(self.login(password=self.NEW_PASSWORD).status_code, 200)
+
+    def test_link_is_single_use(self):
+        self.make_user()
+        self.request_reset()
+        params = reset_params_from_mail(mail.outbox[0])
+        self.assertEqual(self.confirm(params).status_code, 200)
+        res = self.confirm(params, password='Another#Pass2028')
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.data['code'], 'token_invalid')
+
+    def test_unknown_email_same_response_no_mail(self):
+        res = self.request_reset(email='nobody@example.com')
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_inactive_user_gets_no_mail(self):
+        self.make_user(is_active=False)
+        self.assertEqual(self.request_reset().status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_tampered_token_and_uid_rejected(self):
+        self.make_user()
+        self.request_reset()
+        params = reset_params_from_mail(mail.outbox[0])
+        self.assertEqual(self.confirm({**params, 'token': params['token'][:-1] + 'x'}).data['code'], 'token_invalid')
+        self.assertEqual(self.confirm({**params, 'uid': 'garbage'}).data['code'], 'token_invalid')
+        self.assertTrue(CustomUser.objects.get().check_password(PASSWORD))
+
+    def test_weak_new_password_rejected_and_link_still_usable(self):
+        self.make_user()
+        self.request_reset()
+        params = reset_params_from_mail(mail.outbox[0])
+        res = self.confirm(params, password='12345678')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('new_password', res.data)
+        self.assertEqual(self.confirm(params).status_code, 200)
+
+    def test_reset_verifies_unverified_account(self):
+        self.register()  # belum diverifikasi
+        verify_token = token_from_mail(mail.outbox[0])
+        self.request_reset()
+        res = self.confirm(reset_params_from_mail(mail.outbox[1]))
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.data['user']['email_verified'])
+        # Link verifikasi lama tidak berlaku lagi (password berubah)
+        self.assertEqual(self.verify(verify_token).status_code, 400)
+
+    def test_google_only_user_can_create_password(self):
+        user = CustomUser(email='siti@gmail.com', name='Siti', google_sub='123', email_verified=True)
+        user.set_unusable_password()
+        user.save()
+        self.request_reset(email='siti@gmail.com')
+        self.assertIn('Buat password', mail.outbox[0].subject)
+        res = self.confirm(reset_params_from_mail(mail.outbox[0]))
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.data['user']['has_password'])
+        self.assertEqual(self.login(email='siti@gmail.com', password=self.NEW_PASSWORD).status_code, 200)
+
+    def test_request_is_throttled(self):
+        self.make_user()
+        codes = [self.request_reset().status_code for _ in range(7)]
+        self.assertIn(429, codes)
+
+
 class AdminUserFormTests(TestCase):
     def test_admin_can_add_user(self):
         admin_user = CustomUser.objects.create_superuser(email='admin@example.com', name='Admin', password=PASSWORD)

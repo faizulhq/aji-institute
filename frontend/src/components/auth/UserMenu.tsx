@@ -7,7 +7,7 @@ import { ChevronDown, LogIn, LogOut } from 'lucide-react';
 import { useAuthStore, useIsClient } from '@/lib/auth-store';
 import { cn } from '@/lib/utils';
 
-const AUTH_PAGES = ['/masuk', '/daftar', '/cek-email', '/verifikasi-email'];
+const AUTH_PAGES = ['/masuk', '/daftar', '/cek-email', '/verifikasi-email', '/lupa-password', '/reset-password'];
 
 /** Link ke /masuk yang membawa halaman saat ini sebagai ?next= */
 export function loginHref(pathname: string) {

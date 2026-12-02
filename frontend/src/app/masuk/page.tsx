@@ -105,6 +105,12 @@ function MasukForm() {
           value={email} onChange={(e) => setEmail(e.target.value)} error={fieldErrors.email} />
         <Field label="Password" type="password" name="password" autoComplete="current-password" required
           value={password} onChange={(e) => setPassword(e.target.value)} error={fieldErrors.password} />
+        <div className="flex justify-end -mt-2">
+          <Link href={`/lupa-password/${email.trim() ? `?email=${encodeURIComponent(email.trim())}` : ''}`}
+            className="text-sm font-semibold text-[#2348A8] hover:underline">
+            Lupa password?
+          </Link>
+        </div>
 
         <SubmitButton loading={loading || google.loading}>Masuk</SubmitButton>
       </form>

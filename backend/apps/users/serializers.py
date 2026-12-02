@@ -96,6 +96,34 @@ class TokenSerializer(serializers.Serializer):
     token = serializers.CharField(max_length=4096)
 
 
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    uid = serializers.CharField(max_length=64)
+    token = serializers.CharField(max_length=128)
+    new_password = serializers.CharField(write_only=True, max_length=128, style={'input_type': 'password'})
+
+
+def user_from_reset_link(uid: str, token: str):
+    """Return user aktif jika uid + token reset password valid, selain itu None."""
+    from django.contrib.auth.tokens import default_token_generator
+    from django.utils.encoding import force_str
+    from django.utils.http import urlsafe_base64_decode
+
+    try:
+        pk = force_str(urlsafe_base64_decode(uid))
+        user = CustomUser.objects.get(pk=pk, is_active=True)
+    except (TypeError, ValueError, OverflowError, CustomUser.DoesNotExist):
+        return None
+    return user if default_token_generator.check_token(user, token) else None
+
+
+def password_errors(password: str, user) -> list[str]:
+    try:
+        validate_password(password, user=user)
+    except DjangoValidationError as e:
+        return list(e.messages)
+    return []
+
+
 class GoogleLoginSerializer(serializers.Serializer):
     credential = serializers.CharField(max_length=8192)
 

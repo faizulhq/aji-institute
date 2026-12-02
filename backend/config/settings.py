@@ -147,6 +147,9 @@ FRONTEND_URL = os.environ.get(
 # Masa berlaku link verifikasi email (detik)
 EMAIL_VERIFICATION_MAX_AGE = int(os.environ.get('EMAIL_VERIFICATION_MAX_AGE', 60 * 60 * 24))
 
+# Masa berlaku link reset password (detik). Dipakai default_token_generator Django.
+PASSWORD_RESET_TIMEOUT = int(os.environ.get('PASSWORD_RESET_TIMEOUT', 60 * 60))
+
 # Google Sign-In (Google Identity Services). Client ID tipe "Web application".
 # Tidak butuh client secret — backend hanya memverifikasi ID token.
 GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '')

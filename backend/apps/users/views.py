@@ -7,18 +7,21 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle, ScopedRateThrottle, UserRateThrottle
 from rest_framework.views import APIView
 
-from .emails import send_verification_email
+from .emails import send_password_reset_email, send_verification_email
 from .google import GoogleAuthError, verify_google_credential
 from .models import CustomUser
 from .serializers import (
     EmailOnlySerializer,
     GoogleLoginSerializer,
     LoginSerializer,
+    PasswordResetConfirmSerializer,
     RegisterSerializer,
     TokenSerializer,
     UserSerializer,
     get_tokens_for_user,
     normalize_email,
+    password_errors,
+    user_from_reset_link,
 )
 from .tokens import check_email_verification_token
 
@@ -107,6 +110,64 @@ class ResendVerificationView(APIView):
         return Response({
             'detail': 'Jika email tersebut terdaftar dan belum dikonfirmasi, link verifikasi baru telah dikirim.',
         })
+
+
+class PasswordResetRequestView(APIView):
+    """
+    POST {email} → selalu 200 dengan pesan yang sama (tidak membocorkan apakah
+    email terdaftar). User Google-only juga menerima link → bisa membuat password.
+    """
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = THROTTLES
+    throttle_scope = 'auth_email'
+
+    def post(self, request):
+        serializer = EmailOnlySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        user = CustomUser.objects.filter(email__iexact=serializer.validated_data['email']).first()
+        if user and user.is_active:
+            send_password_reset_email(user)
+
+        return Response({
+            'detail': 'Jika email tersebut terdaftar, link untuk mengatur ulang password telah dikirim.',
+        })
+
+
+class PasswordResetConfirmView(APIView):
+    """
+    POST {uid, token, new_password} → 200 {user, access, refresh} (langsung login).
+    Token otomatis tidak berlaku setelah dipakai (hash password berubah).
+    """
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = THROTTLES
+    throttle_scope = 'auth'
+
+    def post(self, request):
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        user = user_from_reset_link(data['uid'], data['token'])
+        if user is None:
+            return Response({
+                'detail': 'Link reset password tidak valid, sudah digunakan, atau kedaluwarsa. '
+                          'Silakan minta link baru.',
+                'code': 'token_invalid',
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        errors = password_errors(data['new_password'], user)
+        if errors:
+            return Response({'new_password': errors}, status=status.HTTP_400_BAD_REQUEST)
+
+        user.set_password(data['new_password'])
+        # Link dikirim ke inbox user → kepemilikan email terbukti
+        user.mark_email_verified(save=False)
+        user.save()
+        logger.info('Password direset untuk user id=%s', user.pk)
+        return auth_response(user)
 
 
 class LoginView(APIView):
