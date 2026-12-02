@@ -1,0 +1,108 @@
+# Build frontend utama (aji-institute.com) sebagai static export di Linux.
+#
+# Hasil: artifact "aji-frontend-<sha>" berisi ISI folder out/ (termasuk .htaccess),
+# siap di-extract ke public_html/ di cPanel.
+#
+# Deploy manual (sementara):
+#   1. Actions → run terbaru → Artifacts → download aji-frontend-<sha>.zip
+#   2. cPanel File Manager → public_html → Upload zip → Extract (timpa file lama)
+#   3. JANGAN hapus public_html/ajistat/ (frontend AjiStat ada di sana)
+#   4. Pastikan backend versi yang sama SUDAH live sebelum upload frontend.
+#
+# Konfigurasi (Settings → Secrets and variables → Actions → Variables):
+#   NEXT_PUBLIC_GOOGLE_CLIENT_ID   OAuth Client ID (bukan rahasia; di-bake ke bundle)
+
+name: Frontend build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend-build.yml'
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - '.github/workflows/frontend-build.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: frontend-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      # Build production murni: lib/api.ts → https://api.aji-institute.com/api
+      NODE_ENV: production
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${{ vars.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Check config
+        run: |
+          if [ -z "$NEXT_PUBLIC_GOOGLE_CLIENT_ID" ]; then
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              echo "::warning::NEXT_PUBLIC_GOOGLE_CLIENT_ID belum di-set — tombol Google tidak akan tampil."
+            else
+              echo "::error::Set repository variable NEXT_PUBLIC_GOOGLE_CLIENT_ID (Settings → Secrets and variables → Actions → Variables)."
+              exit 1
+            fi
+          fi
+
+      - name: Install
+        # NODE_ENV=production akan melewati devDependencies (tailwind, typescript) — paksa install lengkap
+        run: npm ci --include=dev --no-audit --no-fund
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Build (static export)
+        run: |
+          set -o pipefail
+          npm run build 2>&1 | tee build.log
+          # generateStaticParams jatuh ke daftar fallback jika API production tidak bisa dihubungi
+          # → halaman program baru tidak ikut ter-build. Gagalkan agar tidak ter-deploy diam-diam.
+          if grep -q "gagal fetch dari API" build.log; then
+            echo "::error::generateStaticParams gagal mengambil slug program dari API production."
+            exit 1
+          fi
+
+      - name: Sanity checks on out/
+        run: |
+          test -f out/index.html
+          test -f out/.htaccess
+          for p in masuk daftar cek-email verifikasi-email lupa-password reset-password; do
+            test -f "out/$p/index.html" || { echo "::error::out/$p/index.html tidak ada"; exit 1; }
+          done
+          # URL development tidak boleh ikut ter-bundle
+          if grep -rlE "localhost:(3000|3003|8000|8010)" out/_next/static; then
+            echo "::error::Bundle berisi URL localhost."
+            exit 1
+          fi
+          echo "Ukuran out/: $(du -sh out | cut -f1)"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aji-frontend-${{ github.sha }}
+          path: frontend/out/
+          include-hidden-files: true   # .htaccess (SPA fallback + cache header)
+          if-no-files-found: error
+          retention-days: 14
