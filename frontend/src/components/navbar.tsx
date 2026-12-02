@@ -7,6 +7,7 @@ import { Menu, X, ChevronDown, MessageCircle } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
 import { PROGRAMS, WA_LINK } from '@/lib/config';
+import { MobileUserSection, UserMenu } from '@/components/auth/UserMenu';
 
 // ── Warna Navbar (Navy Blue sesuai logo baru) ─────────────────────────────────
 // bg navbar  : #162058 (dark navy)
@@ -190,6 +191,7 @@ export function Navbar() {
               className="hidden sm:flex items-center gap-1.5 bg-[#F0A500] hover:bg-[#C8870A] text-[#162058] text-xs font-bold px-3 py-1.5 rounded-lg transition-colors">
               Daftar Kelas
             </a>
+            <UserMenu />
 
             {/* Mobile hamburger */}
             <button onClick={() => setMobileOpen(!mobileOpen)}
@@ -271,6 +273,7 @@ export function Navbar() {
             ))}
 
             <div className="pt-3 border-t border-white/10 space-y-2">
+              <MobileUserSection onNavigate={() => setMobileOpen(false)} />
               <a href="https://ajistat.aji-institute.com" target="_blank" rel="noopener noreferrer"
                 onClick={() => setMobileOpen(false)}
                 className="flex items-center justify-center gap-2 w-full bg-[#1B3A8C] border border-white/20 text-white font-semibold py-2.5 rounded-xl text-sm">

@@ -24,7 +24,7 @@
 | Layanan | URL Lokal |
 |---|---|
 | Backend Django | `http://localhost:8000` |
-| Frontend Utama | `http://localhost:3000` |
+| Frontend Utama | `http://localhost:3003` (`npm run dev` → `next dev -p 3003`) |
 | Frontend AjiStat | `http://localhost:3001` (atau port berbeda) |
 
 ---

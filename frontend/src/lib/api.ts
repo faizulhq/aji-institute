@@ -1,4 +1,6 @@
-import axios, { type InternalAxiosRequestConfig } from 'axios';
+import axios, { isAxiosError, type InternalAxiosRequestConfig } from 'axios';
+import { useAuthStore } from './auth-store';
+import type { AuthResponse, RegisterResponse, User } from './types';
 
 /**
  * Pilih base URL API:
@@ -7,6 +9,10 @@ import axios, { type InternalAxiosRequestConfig } from 'axios';
  * - SSR di server: langsung ke Django localhost
  */
 function getApiBase(): string {
+  // Override opsional. Konvensi yang sama dengan komponen lain:
+  // NEXT_PUBLIC_API_URL = host backend TANPA /api (mis. http://localhost:8010)
+  const override = process.env.NEXT_PUBLIC_API_URL;
+  if (override && override !== '/api') return `${override.replace(/\/$/, '')}/api`;
   // Gunakan backend lokal (Django) saat development agar perubahan lokal terbaca
   if (process.env.NODE_ENV === 'development') {
     return 'http://localhost:8000/api';
@@ -26,7 +32,7 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   config.baseURL = getApiBase();
 
   // Attach JWT token jika ada
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && !(config as { _skipAuth?: boolean })._skipAuth) {
     const token = localStorage.getItem('access_token');
     if (token) config.headers.set('Authorization', `Bearer ${token}`);
   }
@@ -35,26 +41,47 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 });
 
 // ─── Response interceptor: auto-refresh JWT ───────────────────
+// Satu proses refresh dipakai bersama oleh semua request yang kena 401.
+let refreshing: Promise<string> | null = null;
+
+function refreshAccessToken(): Promise<string> {
+  if (!refreshing) {
+    refreshing = (async () => {
+      const refresh = localStorage.getItem('refresh_token');
+      if (!refresh) throw new Error('No refresh token');
+      const { data } = await axios.post(`${getApiBase()}/auth/refresh/`, { refresh });
+      // ROTATE_REFRESH_TOKENS=True → backend mengirim refresh token baru
+      if (data.refresh) localStorage.setItem('refresh_token', data.refresh);
+      useAuthStore.getState().setAccessToken(data.access);
+      return data.access as string;
+    })().finally(() => {
+      refreshing = null;
+    });
+  }
+  return refreshing;
+}
+
 api.interceptors.response.use(
   (res) => res,
   async (err) => {
     const original = err.config;
-    if (err.response?.status === 401 && !original._retry) {
+    const hadToken = !!(original?.headers?.get?.('Authorization') ?? original?.headers?.Authorization);
+    if (err.response?.status === 401 && original && hadToken && !original._retry) {
       original._retry = true;
       try {
-        const refresh = localStorage.getItem('refresh_token');
-        if (!refresh) throw new Error('No refresh token');
-        const { data } = await axios.post(`${getApiBase()}/auth/refresh/`, { refresh });
-        localStorage.setItem('access_token', data.access);
-        original.headers['Authorization'] = `Bearer ${data.access}`;
+        const access = await refreshAccessToken();
+        original.headers['Authorization'] = `Bearer ${access}`;
         return api(original);
       } catch {
-        localStorage.removeItem('access_token');
-        localStorage.removeItem('refresh_token');
-        // Redirect ke homepage — sesi habis, user perlu login ulang jika ingin akses fitur member
-        if (typeof window !== 'undefined') {
-          window.location.href = '/';
-        }
+        // Sesi habis: bersihkan login, lalu ulangi request TANPA token agar
+        // halaman publik tetap jalan (token kedaluwarsa membuat endpoint
+        // publik pun membalas 401). Halaman member menangani sendiri
+        // redirect ke /masuk.
+        useAuthStore.getState().logout();
+        if (typeof original.headers?.delete === 'function') original.headers.delete('Authorization');
+        else delete original.headers['Authorization'];
+        original._skipAuth = true;
+        return api(original);
       }
     }
     return Promise.reject(err);
@@ -64,11 +91,68 @@ api.interceptors.response.use(
 // ─── Auth ─────────────────────────────────────────────────────
 export const authApi = {
   register: (data: { email: string; name: string; phone?: string; password: string }) =>
-    api.post('/auth/register/', data),
+    api.post<RegisterResponse>('/auth/register/', data),
   login: (data: { email: string; password: string }) =>
-    api.post('/auth/login/', data),
-  me: () => api.get('/auth/me/'),
+    api.post<AuthResponse>('/auth/login/', data),
+  google: (credential: string) =>
+    api.post<AuthResponse>('/auth/google/', { credential }),
+  verifyEmail: (token: string) =>
+    api.post<AuthResponse>('/auth/verify-email/', { token }),
+  resendVerification: (email: string) =>
+    api.post<{ detail: string }>('/auth/resend-verification/', { email }),
+  requestPasswordReset: (email: string) =>
+    api.post<{ detail: string }>('/auth/password/reset/', { email }),
+  confirmPasswordReset: (data: { uid: string; token: string; new_password: string }) =>
+    api.post<AuthResponse>('/auth/password/reset/confirm/', data),
+  me: () => api.get<User>('/auth/me/'),
 };
+
+/**
+ * Ubah error axios dari DRF menjadi pesan umum + error per field.
+ * DRF mengirim {field: [msg]}, {non_field_errors: [msg]} atau {detail, code}.
+ */
+export function parseApiError(err: unknown): {
+  message: string;
+  code?: string;
+  status?: number;
+  fields: Record<string, string>;
+  data?: Record<string, unknown>;
+} {
+  const fields: Record<string, string> = {};
+  if (!isAxiosError(err)) return { message: 'Terjadi kesalahan. Coba lagi.', fields };
+  const status = err.response?.status;
+  const data = err.response?.data as Record<string, unknown> | undefined;
+
+  if (!err.response) {
+    return { message: 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.', fields };
+  }
+  if (status === 429) {
+    return { message: 'Terlalu banyak percobaan. Silakan tunggu beberapa saat lalu coba lagi.', status, fields };
+  }
+
+  let message = '';
+  if (data && typeof data === 'object') {
+    for (const [key, value] of Object.entries(data)) {
+      if (key === 'detail' || key === 'non_field_errors') {
+        message = Array.isArray(value) ? value.join(' ') : String(value);
+      } else if (Array.isArray(value)) {
+        // Hanya array yang merupakan error per field (mis. {"password": ["..."]});
+        // string biasa seperti "code"/"email" di respons 403 adalah metadata.
+        fields[key] = value.join(' ');
+      }
+    }
+  }
+  if (!message && Object.keys(fields).length === 0) {
+    message = status && status >= 500 ? 'Server sedang bermasalah. Coba lagi nanti.' : 'Terjadi kesalahan. Coba lagi.';
+  }
+  return {
+    message,
+    code: typeof data?.code === 'string' ? data.code : undefined,
+    status,
+    fields,
+    data,
+  };
+}
 
 // ─── Programs ─────────────────────────────────────────────────────
 export const programsApi = {
